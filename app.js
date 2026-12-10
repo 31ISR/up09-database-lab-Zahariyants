@@ -1,4 +1,7 @@
 const express = require("express")
+const coursesRouter = require('./routes/courses')
+const lessonsRouter = require('./routes/lessons')
+const reviewsRouter = require('./routes/reviews')
 const app = express()
 
 app.use(express.json())
@@ -18,6 +21,10 @@ app.use((req, res, next) => {
 app.get("/api", (req, res) => {
     res.json({ message: "Service is healthy" })
 })
+
+app.use('/api/courses', coursesRouter)
+app.use('/api/lessons', lessonsRouter)
+app.use('/api/reviews', reviewsRouter)
 
 app.use((req, res) => {
     res.status(404).json({ error: `Маршрут ${req.originalUrl} не найден` })
