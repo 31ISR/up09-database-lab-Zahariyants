@@ -3,8 +3,8 @@ const db = require("../db")
 
 const router = express.Router()
 
-const selectAllByCourse = db.prepare('SELECT id, course_id, title, created_at FROM lessons WHERE course_id = ? ORDER BY id')
-const selectById = db.prepare('SELECT id, course_id, title, created_at FROM lessons WHERE id = ?')
+const selectAllByCourse = db.prepare('SELECT id, course_id, title, rating, created_at FROM lessons WHERE course_id = ? ORDER BY id')
+const selectById = db.prepare('SELECT id, course_id, title, rating, created_at FROM lessons WHERE id = ?')
 const selectCourse = db.prepare('SELECT id FROM courses WHERE id = ?')
 
 const insertLesson = db.prepare('INSERT INTO lessons (course_id, title, rating) VALUES (?, ?, ?)')
@@ -14,6 +14,14 @@ const deleteLesson = db.prepare('DELETE FROM lessons WHERE id = ?')
 function parsePositiveInt(value) {
     const num = Number(value)
     return Number.isInteger(num) && num > 0 ? num : null
+}
+
+function validateRating(value) {
+    const rating = Number(value)
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return null
+    }
+    return rating
 }
 
 router.get("/", (req, res) => {
@@ -44,7 +52,12 @@ router.post("/", (req, res) => {
         return res.status(404).json({ error: `Курс ${course_id} не найден` })
     }
 
-    const result = insertLesson.run(course_id, title)
+    const rating = validateRating(req.body?.rating)
+    if (rating === null) {
+        return res.status(400).json({ error: "rating должно быть целым числом от 1 до 5" })
+    }
+
+    const result = insertLesson.run(course_id, title, rating)
     res.status(201).json(selectById.get(result.lastInsertRowid))
 })
 
@@ -88,7 +101,7 @@ router.delete("/:id", (req, res) => {
         return res.status(400).json({ error: "id должен быть положительным" })
     }
 
-    const result = insertLesson.run(course_id, title, rating)
+    const result = deleteLesson.run(id)
     if (result.changes === 0) {
         return res.status(404).json({ error: `Урок ${id} не найден` })
     }
