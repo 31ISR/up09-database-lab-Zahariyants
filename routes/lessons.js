@@ -3,60 +3,94 @@ const db = require("../db")
 
 const router = express.Router()
 
-const selectAll = db.prepare('SELECT id, title, created_at FROM lessons ORDER BY id')
-const selectById = db.prepare('SELECT id, title, created_at FROM lessons WHERE id = 1') 
+const selectAllByCourse = db.prepare('SELECT id, course_id, title, created_at FROM lessons WHERE course_id = ? ORDER BY id')
+const selectById = db.prepare('SELECT id, course_id, title, created_at FROM lessons WHERE id = ?')
+const selectCourse = db.prepare('SELECT id FROM courses WHERE id = ?')
 
-const insertLesson = db.prepare('INSERT INTO lessons (title) VALUES (?)')
+const insertLesson = db.prepare('INSERT INTO lessons (course_id, title) VALUES (?, ?)')
 const updateLesson = db.prepare('UPDATE lessons SET title = ? WHERE id = ?')
 const deleteLesson = db.prepare('DELETE FROM lessons WHERE id = ?')
 
-const selectParent = db.prepare('SELECT id FROM lessons WHERE id = ?')
+function parsePositiveInt(value) {
+    const num = Number(value)
+    return Number.isInteger(num) && num > 0 ? num : null
+}
 
-router.get("/:id", (req, res) => {
-    const course_id = Number(req.params.id)
-
-    if (!Number.isInteger(id) || id <= 0) {
-        return res.status(400).json({error: "id должно быть целым положительным числом"})
+router.get("/", (req, res) => {
+    const course_id = parsePositiveInt(req.query.course_id)
+    if (!course_id) {
+        return res.status(400).json({ error: "Параметр course_id должен быть положительным целым числом" })
     }
 
-    const parent = selectParent.get(id)
-    if (!parent) {
-        return res.status(404).json({error: `Курс ${id} не найден`})
+    if (!selectCourse.get(course_id)) {
+        return res.status(404).json({ error: `Курс ${course_id} не найден` })
     }
+
+    res.json(selectAllByCourse.all(course_id))
 })
 
 router.post("/", (req, res) => {
-    const course_id = Number(req.body?.id)
-    if (!Number.isInteger(course_id) || course_id <= 0) {
-        return res.status(400).json({error: "id должно быть целым положительным числом"})
+    const course_id = parsePositiveInt(req.body?.course_id)
+    if (!course_id) {
+        return res.status(400).json({ error: "course_id должен быть целым положительным числом" })
     }
 
     const title = String(req.body?.title ?? "").trim()
     if (!title) {
-        return res.status(400).json({error: "title обязателен"})
+        return res.status(400).json({ error: "title обязателен" })
     }
 
-    const course = db.prepare("SELECT * FROM course WHERE id = ?").get(course_id)
-    if (!course) {
-        return res.status(404).json({error: "Проект не найден"})
+    if (!selectCourse.get(course_id)) {
+        return res.status(404).json({ error: `Курс ${course_id} не найден` })
     }
+
+    const result = insertLesson.run(course_id, title)
+    res.status(201).json(selectById.get(result.lastInsertRowid))
 })
 
-const result = db.prepare("INSERT INTO courses (title, course_id) values (?, ?)").run(title, course_id)
+router.get("/:id", (req, res) => {
+    const id = parsePositiveInt(req.params.id)
+    if (!id) {
+        return res.status(400).json({ error: "id должно быть целым положительным числом" })
+    }
 
-const lessons = db.prepare("INSERT INTO courses (title, course_id)")
+    const lesson = selectById.get(id)
+    if (!lesson) {
+        return res.status(404).json({ error: `Урок ${id} не найден` })
+    }
 
-    router.delete("/:id", (req, res) => {
-        const id = Number(req.params.id)
+    res.json(lesson)
+})
 
-        if (!Number.isInteger(id) || id <= 0) {
-            return res.status(400).json({error: "id должен быть положительным"})
-        }
+router.patch("/:id", (req, res) => {
+    const id = parsePositiveInt(req.params.id)
+    if (!id) {
+        return res.status(400).json({ error: "id должно быть целым положительным числом" })
+    }
 
-    const results = db.prepare("DELETE FROM courses WHERE id = ?").run(id)
+    const existing = selectById.get(id)
+    if (!existing) {
+        return res.status(404).json({ error: `Урок ${id} не найден` })
+    }
 
-    if (results.changes === 0) {
-        return res.status(404).json({error: `Курс ${id} не найден`})
+    const title = String(req.body?.title ?? "").trim()
+    if (!title) {
+        return res.status(400).json({ error: "title обязателен" })
+    }
+
+    updateLesson.run(title, id)
+    res.json(selectById.get(id))
+})
+
+router.delete("/:id", (req, res) => {
+    const id = parsePositiveInt(req.params.id)
+    if (!id) {
+        return res.status(400).json({ error: "id должен быть положительным" })
+    }
+
+    const result = deleteLesson.run(id)
+    if (result.changes === 0) {
+        return res.status(404).json({ error: `Урок ${id} не найден` })
     }
 
     res.status(204).end()

@@ -5,7 +5,8 @@ const router = express.Router()
 
 const selectAll = db.prepare('SELECT id, course_id, title, rating, created_at FROM reviews ORDER BY id')
 const selectById = db.prepare('SELECT id, course_id, title, rating, created_at FROM reviews WHERE id = ?')
-const selectLesson = db.prepare('SELECT id FROM tasks WHERE id = ?')
+const selectCourse = db.prepare('SELECT id FROM courses WHERE id = ?')
+
 const insertReview = db.prepare('INSERT INTO reviews (course_id, title, rating) VALUES (?, ?, ?)')
 const updateReview = db.prepare('UPDATE reviews SET title = ?, rating = ? WHERE id = ?')
 const deleteReview = db.prepare('DELETE FROM reviews WHERE id = ?')
@@ -15,47 +16,45 @@ function parsePositiveInt(value) {
     return Number.isInteger(num) && num > 0 ? num : null
 }
 
-router.get("/:id", (req, res) => {
-    const course_id = Number(req.params.id)
+function validateTitle(value) {
+    const title = String(value ?? "").trim()
+    if (!title) return { error: "title обязателен!" }
+    return { value: title }
+}
 
-    const title = String(req.body?.title ?? "").trim()
-    if (!title) {
-        return res.status(400).json({error: "title обязателен!"})
-    }
-
-    const rating = Number(req.body?.rating)
+function validateRating(value) {
+    const rating = Number(value)
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-        return res.status(400).json({error: "rating должно быть целым числом от 1 до 5"})
+        return { error: "rating должно быть целым числом от 1 до 5" }
     }
-
-    res.status(201).json(courses)
-})
+    return { value: rating }
+}
 
 router.get('/', (req, res) => {
     res.json(selectAll.all())
 })
 
 router.post('/', (req, res) => {
-    const lesson_id = parsePositiveInt(req.body?.id)
-    if (!lesson_id) {
-        return res.status(400).json({error: 'Параметр lesson_id должен быть положительным числом'})
+    const course_id = parsePositiveInt(req.body?.course_id)
+    if (!course_id) {
+        return res.status(400).json({ error: 'Параметр course_id должен быть положительным числом' })
     }
-    if (!selectLesson.get(lesson_id)) {
-        return res.status(404).json({error: `Курс ${lesson_id} не найден`})
+    if (!selectCourse.get(course_id)) {
+        return res.status(404).json({ error: `Курс ${course_id} не найден` })
     }
 
     const titleCheck = validateTitle(req.body?.title)
     if (titleCheck.error) {
-        return res.status(400).json({error: titleCheck.error})
+        return res.status(400).json({ error: titleCheck.error })
     }
 
     const ratingCheck = validateRating(req.body?.rating)
     if (ratingCheck.error) {
-        return res.status(400).json({error: ratingCheck.error})
+        return res.status(400).json({ error: ratingCheck.error })
     }
 
-    const lastInsertRowid = insertComment.run(lesson_id, titleCheck.value,ratingCheck.value)
-    res.status(201).json(selectById.get(lastInsertRowid))
+    const result = insertReview.run(course_id, titleCheck.value, ratingCheck.value)
+    res.status(201).json(selectById.get(result.lastInsertRowid))
 })
 
 router.get('/:id', (req, res) => {
@@ -64,11 +63,11 @@ router.get('/:id', (req, res) => {
         return res.status(400).json({ error: 'Параметр id должен быть положительным целым числом' })
     }
 
-    const review_id = selectById.get(id)
-    if (!review_id) {
+    const review = selectById.get(id)
+    if (!review) {
         return res.status(404).json({ error: `Комментарий ${id} не найден` })
     }
-    res.json(review_id)
+    res.json(review)
 })
 
 router.patch('/:id', (req, res) => {
@@ -80,6 +79,7 @@ router.patch('/:id', (req, res) => {
     if (!existing) {
         return res.status(404).json({ error: `Комментарий с id=${id} не найден` })
     }
+
     const body = req.body ?? {}
     const hasTitle = Object.prototype.hasOwnProperty.call(body, 'title')
     const hasRating = Object.prototype.hasOwnProperty.call(body, 'rating')
@@ -87,6 +87,7 @@ router.patch('/:id', (req, res) => {
     if (!hasTitle && !hasRating) {
         return res.status(400).json({ error: 'Передайте хотя бы одно поле: title или rating' })
     }
+
     let nextTitle = existing.title
     if (hasTitle) {
         const titleCheck = validateTitle(body.title)
@@ -95,6 +96,7 @@ router.patch('/:id', (req, res) => {
         }
         nextTitle = titleCheck.value
     }
+
     let nextRating = existing.rating
     if (hasRating) {
         const ratingCheck = validateRating(body.rating)
@@ -103,7 +105,8 @@ router.patch('/:id', (req, res) => {
         }
         nextRating = ratingCheck.value
     }
-    updateComment.run(nextTitle, nextRating, id)
+
+    updateReview.run(nextTitle, nextRating, id)
     res.json(selectById.get(id))
 })
 
@@ -112,7 +115,8 @@ router.delete('/:id', (req, res) => {
     if (!id) {
         return res.status(400).json({ error: 'Параметр id должен быть положительным целым числом' })
     }
-    const result = deleteComment.run(id)
+
+    const result = deleteReview.run(id)
     if (result.changes === 0) {
         return res.status(404).json({ error: `Комментарий с id=${id} не найден` })
     }
