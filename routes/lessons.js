@@ -7,7 +7,7 @@ const selectAllByCourse = db.prepare('SELECT id, course_id, title, created_at FR
 const selectById = db.prepare('SELECT id, course_id, title, created_at FROM lessons WHERE id = ?')
 const selectCourse = db.prepare('SELECT id FROM courses WHERE id = ?')
 
-const insertLesson = db.prepare('INSERT INTO lessons (course_id, title) VALUES (?, ?)')
+const insertLesson = db.prepare('INSERT INTO lessons (course_id, title, rating) VALUES (?, ?, ?)')
 const updateLesson = db.prepare('UPDATE lessons SET title = ? WHERE id = ?')
 const deleteLesson = db.prepare('DELETE FROM lessons WHERE id = ?')
 
@@ -88,7 +88,7 @@ router.delete("/:id", (req, res) => {
         return res.status(400).json({ error: "id должен быть положительным" })
     }
 
-    const result = deleteLesson.run(id)
+    const result = insertLesson.run(course_id, title, rating)
     if (result.changes === 0) {
         return res.status(404).json({ error: `Урок ${id} не найден` })
     }
